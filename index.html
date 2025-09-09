@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sarathi Collect - Demo</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font for a clean look -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .toast {
+            visibility: hidden; opacity: 0; min-width: 250px; margin-left: -125px;
+            background-color: #333; color: #fff; text-align: center; border-radius: 8px;
+            padding: 16px; position: fixed; z-index: 100; left: 50%; bottom: 30px;
+            transition: visibility 0s .5s, opacity .5s linear;
+        }
+        .toast.show {
+            visibility: visible; opacity: 1; transition: opacity .5s linear;
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+
+<body class="bg-gray-50 text-gray-800">
+
+    <div id="app" class="max-w-xl mx-auto p-4 min-h-screen">
+        <!-- App content will be rendered here by JavaScript -->
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+<script>
+// --- START OF JAVASCRIPT ---
+
+// No Firebase! We will store everything in this simple array.
+let fakeDatabase = {
+    bookings: []
+};
+
+// These variables will hold the state of our application.
+let currentRole = null;
+let shopkeeperDetails = {};
+
+const appContainer = document.getElementById('app');
+const toastContainer = document.getElementById('toast');
+
+// --- UI TEMPLATES (HTML strings) ---
+const UI = {
+    mainSelection: `
+        <div class="flex flex-col items-center justify-center min-h-[80vh]">
+            <div class="w-full p-8 bg-white rounded-xl shadow-lg text-center animate-fade-in">
+                <svg class="mx-auto h-12 w-auto text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.092 1.21-.138 2.43-.138 3.662v.513a5.035 5.035 0 003.27 4.848.565.565 0 01.33.832l-.041.041a.565.565 0 01-.832.33c-1.125-.545-2.291-.545-3.416 0a.565.565 0 01-.832-.33l-.041-.041a.565.565 0 01.33-.832A5.035 5.035 0 006.5 12.513v-.513c0-1.232.046-2.453.138-3.662a4.006 4.006 0 013.7-3.7 48.678 48.678 0 017.324 0 4.006 4.006 0 013.7 3.7c.092 1.21.138 2.43.138 3.662v.513a5.035 5.035 0 01-3.27 4.848.565.565 0 00-.33.832l.041.041a.565.565 0 00.832-.33c1.125-.545 2.291-.545 3.416 0a.565.565 0 00.832.33l.041-.041a.565.565 0 00-.33-.832A5.035 5.035 0 0117.5 12.513v-.513z" /></svg>
+                <h1 class="text-2xl font-bold mt-4">Welcome to Sarathi Collect</h1>
+                <p class="text-gray-500 mt-2">Please select your role to start the demo.</p>
+                <div class="mt-8 space-y-4">
+                    <button onclick="selectRole('shopkeeper')" class="w-full bg-indigo-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-indigo-700 transition-colors">I am a Shopkeeper / Retailer</button>
+                    <button onclick="selectRole('agent')" class="w-full bg-gray-200 text-gray-800 py-3 px-4 rounded-lg font-semibold hover:bg-gray-300 transition-colors">I am a Collection Agent</button>
+                </div>
+            </div>
+        </div>`,
+    shopkeeperRegistration: `
+        <div class="w-full p-8 bg-white rounded-xl shadow-lg animate-fade-in">
+             <button onclick="goBack()" class="mb-4 text-sm text-indigo-600 hover:underline">&larr; Back to Role Selection</button>
+            <h2 class="text-xl font-bold text-center">Shopkeeper Registration</h2>
+            <form onsubmit="handleShopkeeperRegistration(event)" class="mt-6 space-y-4">
+                <div>
+                    <label for="shopkeeperName" class="block text-sm font-medium text-gray-700">Shopkeeper Name</label>
+                    <input type="text" id="shopkeeperName" required class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <div>
+                   <label for="address1" class="block text-sm font-medium text-gray-700">Address Line 1</label>
+                   <input type="text" id="address1" required class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <div>
+                   <label for="city" class="block text-sm font-medium text-gray-700">City</label>
+                   <input type="text" id="city" required class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <button type="submit" class="w-full bg-indigo-600 text-white py-2 px-4 rounded-lg font-semibold hover:bg-indigo-700 transition-colors">Register</button>
+            </form>
+        </div>`,
+    shopkeeperDashboard: `
+        <div class="space-y-8 animate-fade-in">
+             <button onclick="goBack()" class="mb-4 text-sm text-indigo-600 hover:underline">&larr; Back to Role Selection</button>
+            <div class="p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-xl font-bold">Book a Collection Agent</h2>
+                <form onsubmit="handleBooking(event)" class="mt-6 space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Jute Sacs (qty)</label>
+                            <input type="number" id="juteSacs" min="0" placeholder="0" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">MLP (kg)</label>
+                            <input type="number" id="mlp" min="0" placeholder="0" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Crates (qty)</label>
+                            <input type="number" id="crates" min="0" placeholder="0" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-indigo-600 text-white py-2 px-4 rounded-lg font-semibold hover:bg-indigo-700 transition-colors">Confirm Booking</button>
+                </form>
+            </div>
+            <div class="p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-xl font-bold">My Ongoing Bookings</h2>
+                <div id="shopkeeperBookings" class="mt-4 space-y-4"></div>
+            </div>
+        </div>`,
+    agentDashboard: `
+         <div class="p-6 bg-white rounded-xl shadow-lg animate-fade-in">
+            <button onclick="goBack()" class="mb-4 text-sm text-indigo-600 hover:underline">&larr; Back to Role Selection</button>
+            <h2 class="text-xl font-bold text-center">Available Pickups</h2>
+            <div id="agentBookings" class="mt-4 space-y-4"></div>
+        </div>`,
+    otpModal: (bookingId) => `
+        <div id="otpModal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 animate-fade-in">
+            <div class="bg-white rounded-lg p-8 shadow-2xl max-w-sm w-full">
+                 <h2 class="text-xl font-bold text-center">Verify Pickup</h2>
+                 <p class="text-center text-gray-500 mt-2">Enter the 4-digit OTP from the shopkeeper.</p>
+                 <form onsubmit="handleOtpVerification(event, '${bookingId}')" class="mt-6">
+                    <input type="text" id="otpInput" maxlength="4" required class="block w-full text-center text-2xl tracking-widest font-bold p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                    <div class="mt-6 flex gap-4">
+                        <button type="button" onclick="closeOtpModal()" class="w-full bg-gray-200 text-gray-800 py-2 px-4 rounded-lg font-semibold hover:bg-gray-300">Cancel</button>
+                        <button type="submit" class="w-full bg-indigo-600 text-white py-2 px-4 rounded-lg font-semibold hover:bg-indigo-700">Verify & Collect</button>
+                    </div>
+                 </form>
+            </div>
+        </div>`
+};
+
+// --- RENDER FUNCTIONS ---
+function render() {
+    if (!currentRole) {
+        appContainer.innerHTML = UI.mainSelection;
+    } else if (currentRole === 'shopkeeper') {
+        if (!shopkeeperDetails.name) {
+            appContainer.innerHTML = UI.shopkeeperRegistration;
+        } else {
+            appContainer.innerHTML = UI.shopkeeperDashboard;
+            renderShopkeeperBookings();
+        }
+    } else if (currentRole === 'agent') {
+        appContainer.innerHTML = UI.agentDashboard;
+        renderAgentBookings();
+    }
+}
+
+function renderAllViews() {
+    // This is a helper to refresh both views in the demo
+    if (currentRole === 'shopkeeper') renderShopkeeperBookings();
+    if (currentRole === 'agent') renderAgentBookings();
+}
+
+function renderShopkeeperBookings() {
+    const container = document.getElementById('shopkeeperBookings');
+    if (!container) return;
+    const myBookings = fakeDatabase.bookings.filter(b => b.shopkeeperId === shopkeeperDetails.id);
+    if (myBookings.length === 0) {
+        container.innerHTML = `<p class="text-gray-500 text-center">No active bookings.</p>`; return;
+    }
+    container.innerHTML = myBookings.map(b => `
+        <div class="border rounded-lg p-4 bg-gray-50">
+            <div class="flex justify-between items-start">
+                <div><p class="font-bold">${b.shopkeeperName}</p><p class="text-sm text-gray-600">${b.address}</p></div>
+                <div class="text-right"><p class="text-sm font-semibold text-indigo-600">OTP</p><p class="text-lg font-bold tracking-widest">${b.otp}</p></div>
+            </div>
+        </div>`).join('');
+}
+
+function renderAgentBookings() {
+    const container = document.getElementById('agentBookings');
+    if (!container) return;
+    if (fakeDatabase.bookings.length === 0) {
+        container.innerHTML = `<p class="text-gray-500 text-center">No pickups available currently.</p>`; return;
+    }
+    container.innerHTML = fakeDatabase.bookings.map(b => `
+        <div class="border rounded-lg p-4">
+            <p class="font-bold">${b.shopkeeperName}</p>
+            <p class="text-sm text-gray-600">${b.address}</p>
+            <button onclick="showOtpModal('${b.id}')" class="w-full mt-2 bg-green-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-green-600 transition-colors">Collect Items</button>
+        </div>`).join('');
+}
+
+// --- EVENT HANDLERS ---
+function selectRole(role) {
+    currentRole = role;
+    render();
+}
+
+function goBack() {
+    currentRole = null;
+    shopkeeperDetails = {}; // Reset shopkeeper details if they go back
+    render();
+}
+
+function handleShopkeeperRegistration(event) {
+    event.preventDefault();
+    const name = event.target.querySelector('#shopkeeperName').value;
+    const address1 = event.target.querySelector('#address1').value;
+    const city = event.target.querySelector('#city').value;
+    shopkeeperDetails = {
+        id: 'shopkeeper_' + Date.now(), // Create a unique ID
+        name: name,
+        address: `${address1}, ${city}`
+    };
+    render();
+}
+
+function handleBooking(event) {
+    event.preventDefault();
+    const juteSacs = event.target.querySelector('#juteSacs').value || 0;
+    const mlp = event.target.querySelector('#mlp').value || 0;
+    const crates = event.target.querySelector('#crates').value || 0;
+    if (juteSacs == 0 && mlp == 0 && crates == 0) {
+        showToast("Please enter a quantity for at least one item.", true); return;
+    }
+    const newBooking = {
+        id: 'booking_' + Date.now(),
+        shopkeeperId: shopkeeperDetails.id,
+        shopkeeperName: shopkeeperDetails.name,
+        address: shopkeeperDetails.address,
+        otp: Math.floor(1000 + Math.random() * 9000).toString(),
+        items: { juteSacs, mlp, crates }
+    };
+    fakeDatabase.bookings.push(newBooking);
+    showToast(`Booking Confirmed! Your OTP is ${newBooking.otp}`);
+    event.target.reset();
+    renderAllViews();
+}
+
+function showOtpModal(bookingId) {
+    document.body.insertAdjacentHTML('beforeend', UI.otpModal(bookingId));
+}
+
+function closeOtpModal() {
+    const modal = document.getElementById('otpModal');
+    if (modal) modal.remove();
+}
+
+function handleOtpVerification(event, bookingId) {
+    event.preventDefault();
+    const enteredOtp = event.target.querySelector('#otpInput').value;
+    const bookingIndex = fakeDatabase.bookings.findIndex(b => b.id === bookingId);
+    
+    if (bookingIndex === -1) {
+        showToast("Booking not found.", true);
+        return;
+    }
+    
+    const correctOtp = fakeDatabase.bookings[bookingIndex].otp;
+
+    if (enteredOtp === correctOtp) {
+        fakeDatabase.bookings.splice(bookingIndex, 1); // Remove booking from array
+        showToast("Pickup Verified! Collection complete.");
+        closeOtpModal();
+        renderAllViews();
+    } else {
+        showToast("Invalid OTP. Please try again.", true);
+    }
+}
+
+// --- UTILITY FUNCTION ---
+function showToast(message, isError = false) {
+    toastContainer.textContent = message;
+    toastContainer.style.backgroundColor = isError ? '#dc2626' : '#333';
+    toastContainer.className = "toast show";
+    setTimeout(() => { toastContainer.className = toastContainer.className.replace("show", ""); }, 3000);
+}
+
+// --- INITIAL LOAD ---
+// Start the app by showing the main selection screen.
+render();
+
+// --- END OF JAVASCRIPT ---
+</script>
+
+</body>
+</html>
+
